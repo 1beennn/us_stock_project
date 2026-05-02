@@ -1,0 +1,8 @@
+pandas
+numpy
+matplotlib
+streamlit
+reportlab
+python-dotenv
+pytest
+

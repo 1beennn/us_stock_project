@@ -1,0 +1,9 @@
+datetime,symbol,headline,source,url,category,sentiment
+2026-04-29 08:15:00,NVDA,NVIDIA announces expanded AI accelerator supply agreement with major cloud customers,SampleWire,https://example.com/nvda-ai-contract,ai,positive
+2026-04-29 08:35:00,TSLA,Tesla gains premarket after analyst raises delivery and margin outlook,SampleWire,https://example.com/tsla-analyst,analyst_rating,positive
+2026-04-29 09:00:00,AMD,AMD chip demand improves as semiconductor orders accelerate,SampleWire,https://example.com/amd-semiconductor,semiconductor,positive
+2026-04-29 09:05:00,PLTR,Palantir wins new government analytics contract,SampleWire,https://example.com/pltr-contract,contract,positive
+2026-04-29 09:20:00,COIN,Crypto-linked equities rise as bitcoin momentum lifts trading activity,SampleWire,https://example.com/coin-macro,macro,positive
+2026-04-29 09:25:00,SMCI,Super Micro faces accounting review questions after filing update,SampleWire,https://example.com/smci-accounting,investigation,negative
+2026-04-29 09:30:00,MSTR,MicroStrategy shares jump with bitcoin exposure but volatility remains elevated,SampleWire,https://example.com/mstr-volatility,macro,neutral
+2026-04-29 09:35:00,AAPL,Apple trades flat ahead of product event,SampleWire,https://example.com/aapl-event,macro,neutral

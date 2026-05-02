@@ -1,0 +1,4 @@
+symbol,entry_price,current_price,quantity,stop_loss,take_profit_1,take_profit_2,entry_time,position_status
+NVDA,902.0,925.0,10,889.0,928.0,954.0,2026-04-29 10:00:00,open
+TSLA,190.0,184.0,30,181.0,199.0,208.0,2026-04-29 10:30:00,open
+PLTR,24.5,26.2,120,23.7,25.3,26.1,2026-04-29 11:00:00,partial_profit_taken
