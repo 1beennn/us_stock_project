@@ -1,0 +1,11 @@
+symbol,sector,close,dollar_volume,rvol,spread_pct,pre_market_gap_pct,passed_filter,exclude_reason,score,grade,risk_warning,entry_status
+COIN,Financial Services,260.34,4219266336.36,2.0211,0.1229,5.8,True,,73.06,B,position size capped by max position value,wait_for_pullback
+MSTR,Technology,1397.03,3594651791.01,2.0261,0.35,8.5,True,,66.08,C,position size capped by max position value,entry_possible
+AAPL,Technology,194.45,244125752.6,0.9652,0.3497,1.2,False,rvol_below_2; no_gap_or_breakout,0.0,D,none,not_candidate
+AMD,Semiconductor,181.11,3487800080.1,1.9691,0.116,3.4,False,rvol_below_2,0.0,D,none,not_candidate
+META,Communication Services,502.95,1046413125.45,1.0964,0.3499,2.9,False,rvol_below_2; no_gap_or_breakout,0.0,D,none,not_candidate
+MSFT,Technology,416.22,444284465.94,0.9884,0.3508,0.8,False,rvol_below_2; no_gap_or_breakout,0.0,D,none,not_candidate
+NVDA,Technology,964.51,21047541078.04,1.955,0.1192,5.2,False,rvol_below_2,0.0,D,none,not_candidate
+PLTR,Software,27.59,1233817626.6,1.7868,0.145,7.4,False,rvol_below_2,0.0,D,none,not_candidate
+SMCI,Technology,1049.06,5717044447.98,2.0525,0.6196,11.6,False,spread_above_0_5pct,0.0,D,none,not_candidate
+TSLA,Consumer Cyclical,201.69,5238045408.06,1.9091,0.124,4.1,False,rvol_below_2,0.0,D,none,not_candidate

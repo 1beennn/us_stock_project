@@ -11,6 +11,7 @@ from .config import (
     MIN_PRICE,
     MIN_RVOL,
 )
+from .model_formulas import calculate_dollar_volume, calculate_rvol, calculate_spread_pct
 from .utils import latest_rows_by_symbol
 
 
@@ -37,11 +38,21 @@ def filter_candidates(price_data: pd.DataFrame) -> pd.DataFrame:
 
     latest = latest_rows_by_symbol(price_data)
     latest = latest.copy()
-    latest["dollar_volume"] = latest.get("dollar_volume", latest["close"] * latest["volume"])
-    latest["spread_pct"] = latest.get(
-        "spread_pct", (latest["ask"] - latest["bid"]) / latest["close"] * 100
-    )
-    latest["relative_volume"] = latest.get("relative_volume", 1.0)
+    if "dollar_volume" not in latest.columns:
+        latest["dollar_volume"] = latest.apply(
+            lambda row: calculate_dollar_volume(row.get("close"), row.get("volume")),
+            axis=1,
+        )
+    if "spread_pct" not in latest.columns:
+        latest["spread_pct"] = latest.apply(
+            lambda row: calculate_spread_pct(row.get("bid"), row.get("ask"), row.get("close")),
+            axis=1,
+        )
+    if "relative_volume" not in latest.columns:
+        latest["relative_volume"] = latest.apply(
+            lambda row: calculate_rvol(row.get("volume"), row.get("avg_volume")),
+            axis=1,
+        )
     latest["high_breakout"] = latest.get("high_breakout", False).fillna(False).astype(bool)
 
     rows = []
@@ -68,4 +79,3 @@ def filter_candidates(price_data: pd.DataFrame) -> pd.DataFrame:
     if candidates.empty:
         return pd.DataFrame(columns=list(dict.fromkeys(FILTER_OUTPUT_COLUMNS + list(filtered.columns))))
     return candidates.reset_index(drop=True)
-

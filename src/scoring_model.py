@@ -7,6 +7,7 @@ import math
 import pandas as pd
 
 from .config import MAX_SPREAD_PCT, MIN_DOLLAR_VOLUME, OVERHEATED_GAP_PCT
+from .model_formulas import calculate_dollar_volume
 from .utils import assign_grade, clamp
 
 
@@ -74,7 +75,9 @@ def score_candidates(candidates: pd.DataFrame, news_features: pd.DataFrame | Non
 
 
 def _liquidity_score(row: pd.Series) -> float:
-    dollar_volume = float(row.get("dollar_volume", 0) or 0)
+    dollar_volume = float(
+        row.get("dollar_volume", calculate_dollar_volume(row.get("close"), row.get("volume"))) or 0
+    )
     if dollar_volume < MIN_DOLLAR_VOLUME:
         return 0
     # 거래대금이 커질수록 완만하게 가산한다.
@@ -181,4 +184,3 @@ def _build_score_reason(row: pd.Series, scores: dict[str, float]) -> str:
     if not reasons:
         reasons.append("rule-based score generated")
     return "; ".join(reasons)
-

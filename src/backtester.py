@@ -34,12 +34,36 @@ def run_simple_backtest(
     if price_data.empty or recommendations.empty:
         return _empty_metrics()
 
+    results = generate_mock_trade_results(price_data, recommendations, commission_pct, slippage_pct)
+    if results.empty:
+        return _empty_metrics()
+    return _calculate_metrics(results)
+
+
+def generate_mock_trade_results(
+    price_data: pd.DataFrame,
+    recommendations: pd.DataFrame,
+    commission_pct: float = 0.0005,
+    slippage_pct: float = 0.001,
+) -> pd.DataFrame:
+    """Generate mock trade-level results for backtest and model analysis.
+
+    This is a structural simulation for research summaries only. It does not
+    execute orders or model real execution quality.
+    """
+    columns = ["symbol", "model_name", "return", "slippage_adjusted_return", "r_multiple"]
+    if price_data.empty or recommendations.empty:
+        return pd.DataFrame(columns=columns)
+
     results = []
     for _, rec in recommendations.iterrows():
         if str(rec.get("entry_status", "")) == "avoid":
             continue
         symbol = rec.get("symbol")
-        entry = float(rec.get("entry_candidate_price", 0) or 0) * (1 + slippage_pct)
+        raw_entry = float(rec.get("entry_candidate_price", 0) or 0)
+        if raw_entry <= 0:
+            continue
+        entry = raw_entry * (1 + slippage_pct)
         stop = float(rec.get("recommended_stop_loss", 0) or 0)
         tp1 = float(rec.get("take_profit_1", 0) or 0)
         tp2 = float(rec.get("take_profit_2", 0) or 0)
@@ -55,14 +79,19 @@ def run_simple_backtest(
             outcome_price = tp2
         elif (future["high"] >= tp1).any():
             outcome_price = tp1
-        gross_return = (outcome_price - entry) / entry
-        net_return = gross_return - commission_pct * 2
+        net_return = (outcome_price - entry) / entry - commission_pct * 2
         r_multiple = (outcome_price - entry) / risk
-        results.append({"return": net_return, "r_multiple": r_multiple})
+        results.append(
+            {
+                "symbol": symbol,
+                "model_name": rec.get("best_model", "Unassigned Model"),
+                "return": net_return,
+                "slippage_adjusted_return": net_return,
+                "r_multiple": r_multiple,
+            }
+        )
 
-    if not results:
-        return _empty_metrics()
-    return _calculate_metrics(pd.DataFrame(results))
+    return pd.DataFrame(results, columns=columns)
 
 
 def _calculate_metrics(results: pd.DataFrame) -> dict[str, float]:

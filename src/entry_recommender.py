@@ -5,6 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .config import MAX_SPREAD_PCT, MIN_RVOL
+from .model_formulas import calculate_risk_reward_ratio
 
 
 ENTRY_COLUMNS = [
@@ -90,7 +91,7 @@ def _recommend_entry_for_row(row: pd.Series) -> dict[str, object]:
     provisional_stop = max(min(vwap * 0.995, entry_price - atr * 0.5), entry_price - atr * 1.25)
     risk = max(entry_price - provisional_stop, 0.01)
     expected_target = entry_price + max(atr * 2, entry_price * 0.035)
-    expected_rr = (expected_target - entry_price) / risk
+    expected_rr = calculate_risk_reward_ratio(expected_target - entry_price, risk)
     if expected_rr < 1.5:
         status = "avoid" if total_score < 70 else "wait_for_pullback"
         strength = "weak"

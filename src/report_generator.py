@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import textwrap
 from datetime import datetime
+from os import environ
 from pathlib import Path
 
 import pandas as pd
@@ -22,11 +23,17 @@ INVESTMENT_NOTICE = (
 
 def find_korean_font_candidates() -> list[Path]:
     """Return Korean-capable font candidates for Windows, macOS, and Linux."""
+    windows_font_dirs = [
+        Path(value) / "Fonts"
+        for value in (environ.get("WINDIR"), environ.get("SystemRoot"))
+        if value
+    ]
+    windows_fonts = [
+        font_dir / font_name
+        for font_dir in windows_font_dirs
+        for font_name in ("malgun.ttf", "malgunbd.ttf", "gulim.ttc", "batang.ttc")
+    ]
     return [
-        Path("C:/Windows/Fonts/malgun.ttf"),
-        Path("C:/Windows/Fonts/malgunbd.ttf"),
-        Path("C:/Windows/Fonts/gulim.ttc"),
-        Path("C:/Windows/Fonts/batang.ttc"),
         Path("/System/Library/Fonts/AppleSDGothicNeo.ttc"),
         Path("/Library/Fonts/AppleGothic.ttf"),
         Path("/System/Library/Fonts/Supplemental/AppleGothic.ttf"),
@@ -34,6 +41,7 @@ def find_korean_font_candidates() -> list[Path]:
         Path("/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf"),
         Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
         Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
+        *windows_fonts,
     ]
 
 
@@ -61,16 +69,23 @@ def generate_daily_market_report(
     position_recommendations: pd.DataFrame,
     classified_news: pd.DataFrame,
     output_path: Path = DAILY_REPORT_PATH,
+    model_performance: pd.DataFrame | None = None,
 ) -> Path:
     """Generate the daily Korean market report PDF."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
     try:
-        _generate_reportlab_pdf(candidates, position_recommendations, classified_news, output_path)
+        _generate_reportlab_pdf(
+            candidates,
+            position_recommendations,
+            classified_news,
+            output_path,
+            model_performance,
+        )
     except Exception:
         # reportlab 또는 폰트 등록 문제로 실패해도 전체 파이프라인은 중단하지 않는다.
-        _generate_fallback_pdf(candidates, position_recommendations, classified_news, output_path)
+        _generate_fallback_pdf(candidates, position_recommendations, classified_news, output_path, model_performance)
 
     mirror_path = OUTPUT_REPORT_DIR / output_path.name
     if mirror_path != output_path:
@@ -86,6 +101,7 @@ def _generate_reportlab_pdf(
     position_recommendations: pd.DataFrame,
     classified_news: pd.DataFrame,
     output_path: Path,
+    model_performance: pd.DataFrame | None = None,
 ) -> None:
     """Generate a Korean PDF with ReportLab."""
     from reportlab.lib import colors
@@ -147,7 +163,10 @@ def _generate_reportlab_pdf(
     story.append(Paragraph("6. 리스크 경고 종목", styles["KoHeading"]))
     story.append(_risk_warning_table(candidates_ko, styles["KoSmall"]))
 
-    story.append(Paragraph("7. 투자 유의사항", styles["KoHeading"]))
+    story.append(Paragraph("7. 전략 모델 성과 요약", styles["KoHeading"]))
+    story.append(_model_performance_table(model_performance, styles["KoSmall"]))
+
+    story.append(Paragraph("8. 투자 유의사항", styles["KoHeading"]))
     story.append(Paragraph(INVESTMENT_NOTICE, styles["KoBody"]))
 
     for item in story:
@@ -259,6 +278,22 @@ def _risk_warning_table(candidates: pd.DataFrame, style) -> object:
     return Table(data, repeatRows=1, colWidths=[24 * mm, 34 * mm, 34 * mm, 34 * mm, 132 * mm])
 
 
+def _model_performance_table(model_performance: pd.DataFrame | None, style) -> object:
+    """Build compact strategy model performance table."""
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, Table
+
+    headers = ["모델", "거래 수", "승률", "Profit Factor", "기대값", "상태"]
+    fields = ["model_name", "total_trades", "win_rate", "profit_factor", "expectancy", "pass_fail_status"]
+    data = [headers]
+    if model_performance is not None and not model_performance.empty:
+        for _, row in model_performance.head(6).iterrows():
+            data.append([Paragraph(_fmt(row.get(field, "")), style) for field in fields])
+    if len(data) == 1:
+        data.append(["모델 성과 데이터 없음", "", "", "", "", ""])
+    return Table(data, repeatRows=1, colWidths=[72 * mm, 22 * mm, 24 * mm, 32 * mm, 26 * mm, 46 * mm])
+
+
 def _market_summary_lines(candidates: pd.DataFrame) -> list[str]:
     """Create Korean market summary lines."""
     if candidates.empty:
@@ -296,10 +331,11 @@ def _generate_fallback_pdf(
     position_recommendations: pd.DataFrame,
     classified_news: pd.DataFrame,
     output_path: Path,
+    model_performance: pd.DataFrame | None = None,
 ) -> None:
     """Generate fallback PDF with matplotlib when possible, then minimal ASCII PDF."""
     try:
-        _generate_matplotlib_pdf(candidates, position_recommendations, classified_news, output_path)
+        _generate_matplotlib_pdf(candidates, position_recommendations, classified_news, output_path, model_performance)
     except Exception:
         _generate_minimal_ascii_pdf(candidates, position_recommendations, classified_news, output_path)
 
@@ -309,6 +345,7 @@ def _generate_matplotlib_pdf(
     position_recommendations: pd.DataFrame,
     classified_news: pd.DataFrame,
     output_path: Path,
+    model_performance: pd.DataFrame | None = None,
 ) -> None:
     """Generate a simple Korean PDF using matplotlib if ReportLab is unavailable."""
     import matplotlib
@@ -320,7 +357,7 @@ def _generate_matplotlib_pdf(
 
     font_path = next((path for path in find_korean_font_candidates() if path.exists()), None)
     font_prop = FontProperties(fname=str(font_path)) if font_path else FontProperties()
-    lines = _fallback_report_lines(candidates, position_recommendations, classified_news)
+    lines = _fallback_report_lines(candidates, position_recommendations, classified_news, model_performance)
 
     with PdfPages(output_path) as pdf:
         for page_start in range(0, len(lines), 42):
@@ -338,6 +375,7 @@ def _fallback_report_lines(
     candidates: pd.DataFrame,
     position_recommendations: pd.DataFrame,
     classified_news: pd.DataFrame,
+    model_performance: pd.DataFrame | None = None,
 ) -> list[str]:
     """Create plain Korean lines for fallback PDFs."""
     candidates_ko = enrich_candidate_display(candidates)
@@ -385,7 +423,16 @@ def _fallback_report_lines(
         for _, row in candidates_ko.iterrows():
             if row.get("risk_warning", "none") != "none" or not bool(row.get("trade_allowed", True)):
                 lines.append(f"- {row.get('symbol')}: {row.get('risk_warning_ko')}")
-    lines.extend(["", "7. 투자 유의사항", INVESTMENT_NOTICE])
+    lines.extend(["", "7. 전략 모델 성과 요약"])
+    if model_performance is None or model_performance.empty:
+        lines.append("- 모델 성과 데이터 없음")
+    else:
+        for _, row in model_performance.head(6).iterrows():
+            lines.append(
+                f"- {row.get('model_name')}: 거래 {row.get('total_trades')}, 승률 {row.get('win_rate')}, "
+                f"PF {row.get('profit_factor')}, 기대값 {row.get('expectancy')}, 상태 {row.get('pass_fail_status')}"
+            )
+    lines.extend(["", "8. 투자 유의사항", INVESTMENT_NOTICE])
     return lines
 
 

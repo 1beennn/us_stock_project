@@ -1,0 +1,5 @@
+model_name,total_trades,win_rate,average_return,average_win,average_loss,profit_factor,expectancy,max_drawdown,average_r_multiple,median_r_multiple,consecutive_losses,sharpe_ratio,sortino_ratio,trade_frequency,slippage_adjusted_return,pass_fail_status,notes
+Momentum Breakout Model,2,0.0,-1.23,0.0,-1.23,0.0,-1.23,-1.16,-1.0,-1.0,2,-17.2,-17.2,2.0,-1.23,insufficient_sample,fewer than 3 mock trades; use only as a structure check
+Pullback Continuation Model,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,0.0,0.0,0.0,0.0,insufficient_sample,fewer than 3 mock trades; use only as a structure check
+Gap and Hold Model,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,0.0,0.0,0.0,0.0,insufficient_sample,fewer than 3 mock trades; use only as a structure check
+Mean Reversion Caution Model,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0,0.0,0.0,0.0,0.0,insufficient_sample,fewer than 3 mock trades; use only as a structure check

@@ -24,11 +24,14 @@ from src.indicators import add_all_indicators
 from src.news_classifier import aggregate_news_features, classify_news
 from src.news_loader import CsvNewsLoader
 from src.output_validator import validate_scored_candidates
+from src.performance_analyzer import analyze_model_performance
 from src.position_manager import manage_positions
 from src.report_generator import generate_daily_market_report
 from src.risk_manager import apply_risk_management
 from src.scoring_model import score_candidates
 from src.stock_filter import filter_candidates
+from src.strategy_models import add_best_strategy_model
+from src.universe_manager import screen_universe
 from src.utils import setup_logging
 
 
@@ -67,10 +70,16 @@ def main() -> None:
     entries = recommend_entries(scored)
     exits = add_exit_recommendations(entries)
 
+    logger.info("전략 모델 비교 평가")
+    model_ranked = add_best_strategy_model(exits)
+
     logger.info("리스크 관리 검증")
-    final_candidates = apply_risk_management(exits)
+    final_candidates = apply_risk_management(model_ranked)
     validate_scored_candidates(final_candidates, logger)
     final_candidates.to_csv(SCORED_CANDIDATES_PATH, index=False)
+
+    logger.info("전체 universe 스크리닝 결과 저장")
+    screen_universe(enriched_prices, final_candidates)
 
     logger.info("보유 포지션 및 추가 진입 추천 점검")
     position_recommendations = manage_positions(positions, enriched_prices, news_features)
@@ -79,12 +88,16 @@ def main() -> None:
     logger.info("단순 백테스트 구조 실행")
     backtest_metrics = run_simple_backtest(enriched_prices, final_candidates)
 
+    logger.info("전략 모델별 성과 요약 저장")
+    model_performance = analyze_model_performance(enriched_prices, final_candidates)
+
     logger.info("PDF 시장 리포트 생성")
     report_path = generate_daily_market_report(
         final_candidates,
         position_recommendations,
         classified_news,
         DAILY_REPORT_PATH,
+        model_performance=model_performance,
     )
 
     # outputs/reports 폴더에도 PDF 복사본을 남긴다.
@@ -143,4 +156,3 @@ def _format_backtest_metrics_ko(metrics: dict[str, float]) -> dict[str, float]:
 
 if __name__ == "__main__":
     main()
-

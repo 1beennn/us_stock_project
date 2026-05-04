@@ -27,6 +27,8 @@ SAMPLE_POSITIONS_PATH = RAW_DATA_DIR / "sample_positions.csv"
 CANDIDATE_STOCKS_PATH = PROCESSED_DATA_DIR / "candidate_stocks.csv"
 SCORED_CANDIDATES_PATH = PROCESSED_DATA_DIR / "scored_candidates.csv"
 POSITION_RECOMMENDATIONS_PATH = PROCESSED_DATA_DIR / "position_recommendations.csv"
+ALL_SCREENED_STOCKS_PATH = PROCESSED_DATA_DIR / "all_screened_stocks.csv"
+MODEL_PERFORMANCE_SUMMARY_PATH = PROCESSED_DATA_DIR / "model_performance_summary.csv"
 DAILY_REPORT_PATH = DATA_REPORT_DIR / "daily_market_report.pdf"
 
 TRADE_JOURNAL_PATH = DATA_DIR / "processed" / "trade_journal.csv"
@@ -81,4 +83,3 @@ def ensure_project_directories() -> None:
         OUTPUT_REPORT_DIR,
     ]:
         path.mkdir(parents=True, exist_ok=True)
-

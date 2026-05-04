@@ -1,0 +1,19 @@
+{
+  "created_at": "2026-05-04T14:14:05.986256+00:00",
+  "total_checks": 113,
+  "pass": 110,
+  "warning": 1,
+  "fail": 2,
+  "data_quality_warnings": 1,
+  "data_quality_failures": 0,
+  "recommendation_logic_pass": 4,
+  "recommendation_logic_warnings": 0,
+  "recommendation_logic_failures": 2,
+  "severity_counts": {
+    "info": 110,
+    "high": 2,
+    "medium": 1
+  },
+  "report_path": "data/processed/validation/harness_report.csv",
+  "summary_path": "data/processed/validation/harness_summary.json"
+}
