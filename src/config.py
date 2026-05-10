@@ -21,6 +21,7 @@ CHART_DIR = OUTPUT_DIR / "charts"
 OUTPUT_REPORT_DIR = OUTPUT_DIR / "reports"
 
 SAMPLE_PRICES_PATH = RAW_DATA_DIR / "sample_prices.csv"
+REAL_PRICES_PATH = RAW_DATA_DIR / "real_prices.csv"
 SAMPLE_NEWS_PATH = RAW_DATA_DIR / "sample_news.csv"
 SAMPLE_POSITIONS_PATH = RAW_DATA_DIR / "sample_positions.csv"
 

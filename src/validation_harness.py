@@ -21,11 +21,13 @@ from src.config import (
     MODEL_PERFORMANCE_SUMMARY_PATH,
     POSITION_RECOMMENDATIONS_PATH,
     PROCESSED_DATA_DIR,
+    REAL_PRICES_PATH,
     SAMPLE_NEWS_PATH,
     SAMPLE_POSITIONS_PATH,
     SAMPLE_PRICES_PATH,
     SCORED_CANDIDATES_PATH,
 )
+from src.data_loader import PRICE_COLUMNS
 from src.research_note_manager import (
     ALLOWED_IMPLEMENTATION_STATUSES,
     ALLOWED_VALIDATION_STATUSES,
@@ -153,6 +155,7 @@ def run_validation_harness() -> tuple[pd.DataFrame, dict[str, Any]]:
 
     _check_required_files(results, created_at)
     _check_required_columns(results, created_at)
+    _check_real_price_file(results, created_at)
     _check_data_quality(results, created_at)
     _check_recommendation_logic(results, created_at)
     _check_pdf_report(results, created_at)
@@ -248,6 +251,75 @@ def _check_required_columns(results: list[CheckResult], created_at: str) -> None
                 created_at=created_at,
             )
         )
+
+
+def _check_real_price_file(results: list[CheckResult], created_at: str) -> None:
+    """Validate optional user-provided real_prices.csv when it exists."""
+    if not REAL_PRICES_PATH.exists():
+        results.append(
+            _result(
+                check_id="REAL-001",
+                category="real_price_data",
+                check_name="data/raw/real_prices.csv 선택 입력 파일",
+                status="pass",
+                severity="info",
+                message="real_prices.csv가 없어 샘플 가격 데이터를 사용합니다.",
+                details={"path": _display_path(REAL_PRICES_PATH), "exists": False, "active_source": "sample_prices.csv"},
+                created_at=created_at,
+            )
+        )
+        return
+
+    results.append(
+        _result(
+            check_id="REAL-001",
+            category="real_price_data",
+            check_name="data/raw/real_prices.csv 존재 여부",
+            status="pass",
+            severity="info",
+            message="real_prices.csv가 존재하여 실제 사용자 입력 데이터로 인식합니다.",
+            details={"path": _display_path(REAL_PRICES_PATH), "exists": True, "active_source": "real_prices.csv"},
+            created_at=created_at,
+        )
+    )
+
+    df, error = _read_csv(REAL_PRICES_PATH)
+    if error is not None or df is None:
+        results.append(
+            _result(
+                check_id="REAL-002",
+                category="real_price_data",
+                check_name="real_prices.csv 읽기 가능 여부",
+                status="fail",
+                severity="high",
+                message="real_prices.csv를 읽을 수 없습니다.",
+                details={"path": _display_path(REAL_PRICES_PATH), "error": error},
+                created_at=created_at,
+            )
+        )
+        return
+
+    missing_columns = [column for column in PRICE_COLUMNS if column not in df.columns]
+    results.append(
+        _result(
+            check_id="REAL-002",
+            category="real_price_data",
+            check_name="real_prices.csv 필수 컬럼",
+            status="fail" if missing_columns else "pass",
+            severity="high" if missing_columns else "info",
+            message=(
+                f"real_prices.csv 필수 컬럼이 누락되었습니다: {', '.join(missing_columns)}"
+                if missing_columns
+                else "real_prices.csv 필수 컬럼이 모두 존재합니다."
+            ),
+            details={
+                "path": _display_path(REAL_PRICES_PATH),
+                "required_columns": PRICE_COLUMNS,
+                "missing_columns": missing_columns,
+            },
+            created_at=created_at,
+        )
+    )
 
 
 def _check_data_quality(results: list[CheckResult], created_at: str) -> None:
@@ -1122,22 +1194,28 @@ def _append_bid_ask_quality_results(
         spread = pd.to_numeric(df["spread_pct"], errors="coerce")
         spread_above_half = spread.notna() & (spread > 0.5)
         spread_above_five = spread.notna() & (spread > 5)
+        handled_spread = _handled_excessive_spread_mask(df) if "all_screened_stocks.csv" in display_path else pd.Series(False, index=df.index)
+        unhandled_spread_above_half = spread_above_half & ~handled_spread
         half_count = int(spread_above_half.sum())
+        unhandled_half_count = int(unhandled_spread_above_half.sum())
+        handled_half_count = int((spread_above_half & handled_spread).sum())
         five_count = int(spread_above_five.sum())
 
         append_result(
             check_name=f"{display_path} spread_pct 0.5 초과 검사",
-            status="warning" if half_count > 0 else "pass",
-            severity="medium" if half_count > 0 else "info",
+            status="warning" if unhandled_half_count > 0 else "pass",
+            severity="medium" if unhandled_half_count > 0 else "info",
             message=(
-                "spread_pct가 0.5를 초과한 행이 있습니다."
-                if half_count > 0
-                else "spread_pct가 0.5를 초과한 행이 없습니다."
+                "spread_pct가 0.5를 초과했지만 리스크 제외 처리가 되지 않은 행이 있습니다."
+                if unhandled_half_count > 0
+                else "spread_pct 0.5 초과 행이 없거나 리스크 제외 처리되었습니다."
             ),
             details={
                 "path": display_path,
                 "spread_above_0_5_count": half_count,
-                "sample_symbols": _symbols_for_mask(df, spread_above_half),
+                "handled_spread_above_0_5_count": handled_half_count,
+                "unhandled_spread_above_0_5_count": unhandled_half_count,
+                "sample_symbols": _symbols_for_mask(df, unhandled_spread_above_half),
             },
         )
         append_result(
@@ -1206,7 +1284,25 @@ def _append_datetime_quality_results(
             "duplicate_symbol_datetime_count": duplicate_count,
             "sample_symbols": _symbols_for_mask(df, duplicate_mask),
         },
-    )
+        )
+
+
+def _handled_excessive_spread_mask(df: pd.DataFrame) -> pd.Series:
+    """Return rows where high spread is explicitly handled as risk exclusion."""
+    handled = pd.Series(False, index=df.index)
+    if "entry_status" in df.columns:
+        status = _normalized_text(df["entry_status"])
+        handled = handled | status.map(_is_wait_or_avoid_status)
+    if "risk_warning" in df.columns:
+        risk_warning = _normalized_text(df["risk_warning"])
+        handled = handled | risk_warning.str.contains("spread", na=False)
+    if "exclude_reason" in df.columns:
+        exclude_reason = _normalized_text(df["exclude_reason"])
+        handled = handled | exclude_reason.str.contains("spread_above_0_5pct", na=False)
+    if "passed_filter" in df.columns:
+        passed_filter = df["passed_filter"].astype(str).str.strip().str.lower().isin(["true", "1", "yes"])
+        handled = handled & ~passed_filter
+    return handled
 
 
 def _append_score_quality_results(

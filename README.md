@@ -152,6 +152,7 @@ pytest
 `python main.py` 실행 후 다음 파일이 생성됩니다.
 
 - `data/raw/sample_prices.csv`: 샘플 가격 데이터
+- `data/raw/real_prices.csv`: 사용자가 직접 넣는 실제 가격 데이터. 파일이 존재하면 `sample_prices.csv`보다 우선 사용됩니다.
 - `data/raw/sample_news.csv`: 샘플 뉴스 데이터
 - `data/raw/sample_positions.csv`: 샘플 보유 포지션 데이터
 - `data/processed/candidate_stocks.csv`: 기본 필터 통과 후보
@@ -163,6 +164,41 @@ pytest
 - `outputs/reports/daily_market_report.pdf`: PDF 리포트 복사본
 
 CSV 컬럼 설명은 `docs/columns_ko.md`에서 확인할 수 있습니다.
+
+## 9-1. 실제 가격 데이터 입력 방법
+
+기본 실행은 `data/raw/sample_prices.csv` 기반 샘플 데이터로 동작합니다. 실제 사용자가 준비한 가격 데이터를 쓰려면 `data/raw/real_prices.csv` 파일을 생성하면 됩니다. 이 파일이 존재하면 시스템은 `sample_prices.csv`보다 `real_prices.csv`를 우선 사용합니다.
+
+필수 컬럼:
+
+- `symbol`
+- `datetime`
+- `open`
+- `high`
+- `low`
+- `close`
+- `volume`
+- `pre_market_volume`
+- `pre_market_gap_pct`
+- `bid`
+- `ask`
+- `sector`
+
+예시:
+
+```csv
+symbol,datetime,open,high,low,close,volume,pre_market_volume,pre_market_gap_pct,bid,ask,sector
+NVDA,2026-05-01 09:30:00,900.0,910.0,895.0,905.0,3500000,800000,4.2,904.5,905.5,Technology
+```
+
+주의사항:
+
+- `datetime`은 pandas에서 해석 가능한 날짜/시간 형식이어야 합니다.
+- 가격과 거래량 컬럼은 숫자여야 합니다.
+- `bid`가 `ask`보다 크면 validation harness에서 오류로 기록됩니다.
+- `real_prices.csv`가 없으면 기존 샘플 데이터가 자동으로 사용됩니다.
+- 대시보드 상단에는 `샘플 데이터 사용 중` 또는 `실제 사용자 입력 데이터 사용 중`이 표시됩니다.
+- 실제 데이터 입력은 분석용이며 자동매매나 주문 실행 기능을 의미하지 않습니다.
 
 ## 10. 추천 로직 설명
 

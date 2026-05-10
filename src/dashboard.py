@@ -27,6 +27,7 @@ try:
         rename_columns_korean,
         translate_entry_status,
     )
+    from .data_loader import CsvMarketDataLoader
     from .research_note_manager import (
         RESEARCH_NOTICE,
         get_mathematical_model_ideas,
@@ -53,6 +54,7 @@ except ImportError:
         rename_columns_korean,
         translate_entry_status,
     )
+    from data_loader import CsvMarketDataLoader
     from research_note_manager import (
         RESEARCH_NOTICE,
         get_mathematical_model_ideas,
@@ -200,6 +202,7 @@ def render_dashboard() -> None:
         "본 시스템은 투자 권유 또는 수익 보장을 목적으로 하지 않습니다. "
         "모든 투자 판단과 책임은 사용자 본인에게 있습니다."
     )
+    st.info(f"현재 데이터 소스: {CsvMarketDataLoader().get_price_data_source_label()}")
 
     scored = enrich_candidate_display(load_csv(SCORED_CANDIDATES_PATH))
     all_screened = enrich_candidate_display(load_csv(ALL_SCREENED_STOCKS_PATH))

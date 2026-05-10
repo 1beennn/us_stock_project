@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import SAMPLE_POSITIONS_PATH, SAMPLE_PRICES_PATH
+from .config import REAL_PRICES_PATH, SAMPLE_POSITIONS_PATH, SAMPLE_PRICES_PATH
 
 
 PRICE_COLUMNS = [
@@ -41,9 +41,10 @@ POSITION_COLUMNS = [
 
 @dataclass
 class CsvMarketDataLoader:
-    """Load sample price and position data from CSV files."""
+    """Load user-provided or sample price data and position data from CSV files."""
 
     price_path: Path = SAMPLE_PRICES_PATH
+    real_price_path: Path = REAL_PRICES_PATH
     position_path: Path = SAMPLE_POSITIONS_PATH
 
     def ensure_sample_files(self) -> None:
@@ -57,9 +58,10 @@ class CsvMarketDataLoader:
 
     def load_prices(self) -> pd.DataFrame:
         """Load price data and normalize dtypes."""
-        if not self.price_path.exists():
+        active_price_path = self.get_active_price_path()
+        if not active_price_path.exists() and active_price_path == self.price_path:
             create_sample_prices(self.price_path)
-        df = pd.read_csv(self.price_path)
+        df = pd.read_csv(active_price_path)
         if df.empty:
             return pd.DataFrame(columns=PRICE_COLUMNS)
         df = df.reindex(columns=PRICE_COLUMNS)
@@ -78,6 +80,18 @@ class CsvMarketDataLoader:
         for col in numeric_cols:
             df[col] = pd.to_numeric(df[col], errors="coerce")
         return df.dropna(subset=["symbol", "datetime", "close"]).reset_index(drop=True)
+
+    def get_active_price_path(self) -> Path:
+        """Return real_prices.csv when present, otherwise the sample price path."""
+        return self.real_price_path if self.real_price_path.exists() else self.price_path
+
+    def get_price_data_source_label(self) -> str:
+        """Return a Korean label for the active price data source."""
+        return "실제 사용자 입력 데이터 사용 중" if self.real_price_path.exists() else "샘플 데이터 사용 중"
+
+    def is_using_real_prices(self) -> bool:
+        """Return whether real_prices.csv is currently used for price data."""
+        return self.real_price_path.exists()
 
     def load_positions(self) -> pd.DataFrame:
         """Load current position data."""
@@ -207,4 +221,3 @@ def create_sample_positions(path: Path) -> pd.DataFrame:
     path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(path, index=False)
     return df
-
