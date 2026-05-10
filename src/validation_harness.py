@@ -26,6 +26,15 @@ from src.config import (
     SAMPLE_PRICES_PATH,
     SCORED_CANDIDATES_PATH,
 )
+from src.research_note_manager import (
+    ALLOWED_IMPLEMENTATION_STATUSES,
+    ALLOWED_VALIDATION_STATUSES,
+    PROMPT_LIBRARY_PATH,
+    RESEARCH_NOTE_COLUMNS,
+    YOUTUBE_GUIDE_PATH,
+    YOUTUBE_NOTES_PATH,
+    ensure_research_files,
+)
 
 
 VALIDATION_DIR = PROCESSED_DATA_DIR / "validation"
@@ -138,6 +147,7 @@ class CheckResult:
 
 def run_validation_harness() -> tuple[pd.DataFrame, dict[str, Any]]:
     """Run all harness checks and persist report artifacts."""
+    ensure_research_files()
     created_at = datetime.now(timezone.utc).isoformat()
     results: list[CheckResult] = []
 
@@ -146,6 +156,7 @@ def run_validation_harness() -> tuple[pd.DataFrame, dict[str, Any]]:
     _check_data_quality(results, created_at)
     _check_recommendation_logic(results, created_at)
     _check_pdf_report(results, created_at)
+    _check_research_notes(results, created_at)
 
     report = pd.DataFrame([asdict(result) for result in results])
     summary = _build_summary(report, created_at)
@@ -394,6 +405,143 @@ def _check_pdf_report(results: list[CheckResult], created_at: str) -> None:
     )
 
 
+def _check_research_notes(results: list[CheckResult], created_at: str) -> None:
+    """Validate research note files without treating empty notes as failures."""
+    research_files = [
+        (YOUTUBE_NOTES_PATH, "youtube_notes_template.csv 존재 여부"),
+        (PROMPT_LIBRARY_PATH, "prompt_library.md 존재 여부"),
+        (YOUTUBE_GUIDE_PATH, "youtube_sources_guide_ko.md 존재 여부"),
+    ]
+    for index, (path, check_name) in enumerate(research_files, start=1):
+        exists = path.exists()
+        results.append(
+            _research_result(
+                check_id=f"RES-{index:03d}",
+                check_name=check_name,
+                status="pass" if exists else "fail",
+                severity="info" if exists else "high",
+                message=(
+                    f"연구 메모 관련 파일이 존재합니다: {_display_path(path)}"
+                    if exists
+                    else f"연구 메모 관련 파일이 없습니다: {_display_path(path)}"
+                ),
+                details={"path": _display_path(path), "exists": exists},
+                created_at=created_at,
+            )
+        )
+
+    df, error = _read_csv(YOUTUBE_NOTES_PATH) if YOUTUBE_NOTES_PATH.exists() else (None, "file does not exist")
+    if error is not None or df is None:
+        results.append(
+            _research_result(
+                check_id="RES-004",
+                check_name="youtube_notes_template.csv 읽기 가능 여부",
+                status="fail",
+                severity="high",
+                message="연구 메모 CSV를 읽을 수 없습니다.",
+                details={"path": _display_path(YOUTUBE_NOTES_PATH), "error": error},
+                created_at=created_at,
+            )
+        )
+        return
+
+    missing_columns = [column for column in RESEARCH_NOTE_COLUMNS if column not in df.columns]
+    results.append(
+        _research_result(
+            check_id="RES-004",
+            check_name="youtube_notes_template.csv 필수 컬럼",
+            status="fail" if missing_columns else "pass",
+            severity="high" if missing_columns else "info",
+            message=(
+                f"연구 메모 필수 컬럼이 누락되었습니다: {', '.join(missing_columns)}"
+                if missing_columns
+                else "연구 메모 필수 컬럼이 모두 존재합니다."
+            ),
+            details={"path": _display_path(YOUTUBE_NOTES_PATH), "missing_columns": missing_columns},
+            created_at=created_at,
+        )
+    )
+
+    if df.empty:
+        results.append(
+            _research_result(
+                check_id="RES-005",
+                check_name="연구 메모 비어 있음",
+                status="pass",
+                severity="info",
+                message="연구 메모가 아직 비어 있습니다. 사용자가 직접 정리한 요약을 입력하면 됩니다.",
+                details={"path": _display_path(YOUTUBE_NOTES_PATH), "rows": 0},
+                created_at=created_at,
+            )
+        )
+        return
+
+    implementation_status = df.get("implementation_status", pd.Series(dtype=str)).fillna("").astype(str)
+    validation_status = df.get("validation_status", pd.Series(dtype=str)).fillna("").astype(str)
+    invalid_implementation = implementation_status.replace("", "idea").map(
+        lambda value: value not in ALLOWED_IMPLEMENTATION_STATUSES
+    )
+    invalid_validation = validation_status.replace("", "not_tested").map(
+        lambda value: value not in ALLOWED_VALIDATION_STATUSES
+    )
+
+    results.append(
+        _research_result(
+            check_id="RES-005",
+            check_name="implementation_status 허용값 검사",
+            status="fail" if int(invalid_implementation.sum()) > 0 else "pass",
+            severity="medium" if int(invalid_implementation.sum()) > 0 else "info",
+            message=(
+                "허용되지 않은 implementation_status 값이 있습니다."
+                if int(invalid_implementation.sum()) > 0
+                else "implementation_status 값이 허용 목록 안에 있습니다."
+            ),
+            details={
+                "invalid_count": int(invalid_implementation.sum()),
+                "allowed_values": sorted(ALLOWED_IMPLEMENTATION_STATUSES),
+            },
+            created_at=created_at,
+        )
+    )
+    results.append(
+        _research_result(
+            check_id="RES-006",
+            check_name="validation_status 허용값 검사",
+            status="fail" if int(invalid_validation.sum()) > 0 else "pass",
+            severity="medium" if int(invalid_validation.sum()) > 0 else "info",
+            message=(
+                "허용되지 않은 validation_status 값이 있습니다."
+                if int(invalid_validation.sum()) > 0
+                else "validation_status 값이 허용 목록 안에 있습니다."
+            ),
+            details={
+                "invalid_count": int(invalid_validation.sum()),
+                "allowed_values": sorted(ALLOWED_VALIDATION_STATUSES),
+            },
+            created_at=created_at,
+        )
+    )
+
+    video_url = df.get("video_url", pd.Series(dtype=str)).fillna("").astype(str).str.strip()
+    source_type = df.get("source_type", pd.Series(dtype=str)).fillna("").astype(str).str.strip().str.lower()
+    blank_youtube_url = (source_type == "youtube") & (video_url == "")
+    results.append(
+        _research_result(
+            check_id="RES-007",
+            check_name="video_url 비어 있음 검사",
+            status="warning" if int(blank_youtube_url.sum()) > 0 else "pass",
+            severity="low" if int(blank_youtube_url.sum()) > 0 else "info",
+            message=(
+                "youtube 소스 중 video_url이 비어 있는 행이 있습니다."
+                if int(blank_youtube_url.sum()) > 0
+                else "video_url 공백은 허용 범위입니다."
+            ),
+            details={"blank_youtube_url_count": int(blank_youtube_url.sum())},
+            created_at=created_at,
+        )
+    )
+
+
 def _check_recommendation_logic(results: list[CheckResult], created_at: str) -> None:
     check_index = 1
 
@@ -488,7 +636,7 @@ def _scenario_strong_candidates(df: pd.DataFrame, created_at: str, check_index: 
         vwap = pd.to_numeric(df["vwap"], errors="coerce")
         above_vwap = close.notna() & vwap.notna() & (close > vwap)
 
-    strong_condition = ((score >= 70) | (model_score >= 70)) & (
+    strong_condition = (score >= 70) & (
         above_vwap | entry_status.isin(ENTRY_ALLOWED_STATUSES)
     ) & ~risk_warning.map(_has_serious_risk_warning)
     expected = df["grade"].isin(["A", "B"]) & entry_status.isin(ENTRY_ALLOWED_STATUSES)
@@ -511,6 +659,7 @@ def _scenario_strong_candidates(df: pd.DataFrame, created_at: str, check_index: 
             "path": _display_path(SCORED_CANDIDATES_PATH),
             "candidate_count": candidate_count,
             "violation_count": violation_count,
+            "note": "model_score is strategy-specific and is not treated as a final candidate grade threshold",
             "sample_symbols": _symbols_for_mask(df, violations | serious_risk),
         },
         created_at=created_at,
@@ -1202,6 +1351,28 @@ def _recommendation_result(
     return _result(
         check_id=check_id,
         category="recommendation_logic",
+        check_name=check_name,
+        status=status,
+        severity=severity,
+        message=message,
+        details=details,
+        created_at=created_at,
+    )
+
+
+def _research_result(
+    check_id: str,
+    check_name: str,
+    status: str,
+    severity: str,
+    message: str,
+    details: dict[str, Any],
+    created_at: str,
+) -> CheckResult:
+    """Build a research note validation result row."""
+    return _result(
+        check_id=check_id,
+        category="research_notes",
         check_name=check_name,
         status=status,
         severity=severity,

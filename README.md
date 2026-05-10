@@ -320,11 +320,142 @@ python -m src.validation_harness
 - `warning` 또는 `fail`은 투자 판단 신호가 아니라 시스템 산출물의 점검 결과입니다.
 - 추천 로직 시나리오는 보수적 원칙을 확인하는 규칙 기반 점검이며 실제 수익성을 보장하지 않습니다.
 - 외부 API, 실시간 호가, 주문 체결, 슬리피지, 거래정지 같은 실전 이벤트는 검증하지 않습니다.
+- 강한 후보 하네스 시나리오는 특정 전략 모델의 `model_score`가 아니라 최종 종합 `score`를 기준으로 판단합니다. `model_score`는 전략 적합도 참고값이고 최종 후보 등급은 전체 점수와 리스크 검증 결과로 결정됩니다.
+- 전체 universe에서 스프레드 초과처럼 직접적인 리스크 관리 사유로 제외된 종목은 `risk_warning`과 `avoid` 상태를 함께 남깁니다.
 
 검증 하네스는 시스템 오류와 데이터 이상을 줄이기 위한 안정성 검증 도구이며, 투자 수익을 보장하지 않습니다.
 모든 투자 판단과 책임은 사용자 본인에게 있습니다.
 
 자세한 안내는 `docs/harness_guide_ko.md`에서 확인할 수 있습니다.
+
+## 14-1. 3차-4 대시보드 및 PDF 리포트 고도화
+
+3차-4 단계에서는 포트폴리오 제출용으로 Streamlit 대시보드와 PDF 리포트의 가독성과 완성도를 높였습니다. 기존 추천 로직, 수학적 모델, 검증 하네스 구조는 유지하며 결과 해석 화면을 강화했습니다.
+
+대시보드 탭 구성:
+
+- 시장 요약: 전체 universe, 후보 수, 제외 종목 수와 핵심 분포 차트를 확인합니다.
+- 후보 종목: TOP 10 후보, 전체 후보, 제외 종목을 분리해서 확인합니다.
+- 전략 모델 성과: 모델별 성과 지표와 Profit Factor, Expectancy, Win Rate 차트를 확인합니다.
+- 포지션 관리: 보유 포지션의 미실현 수익률과 추가 진입 가능 상태를 확인합니다.
+- 리스크 경고: 스프레드 과도, 손익비 부족, 낮은 점수, 과열 갭, 악재 뉴스, 하네스 warning/fail, 데이터 품질 문제를 확인합니다.
+- 검증 하네스 결과: 전체 검증 수, pass/warning/fail 수, critical fail 수와 상세 결과를 확인합니다.
+- 리포트 다운로드: PDF와 주요 CSV/JSON 결과 파일을 다운로드합니다.
+
+상단 KPI 카드:
+
+- 전체 분석 종목 수
+- 필터 통과 종목 수
+- A등급 후보 수
+- B등급 후보 수
+- 리스크 경고 종목 수
+- 추가 진입 가능 포지션 수
+- 마지막 데이터 갱신 시각
+
+후보 종목 필터 기능:
+
+- A/B/C 등급 필터
+- entry_status 필터
+- risk_warning 여부 필터
+- best_model 필터
+- 섹터 필터
+- 최소 score 슬라이더
+- 티커 검색
+
+후보 종목 화면에서는 `entry_possible`, `wait_for_pullback`, `wait_for_breakout`, `avoid` 같은 내부 상태값을 각각 `진입 가능`, `눌림 대기`, `돌파 대기`, `제외`로 표시합니다. 등급은 A `강한 관심 후보`, B `관찰 후보`, C `조건부 후보`로 해석합니다.
+
+전략 모델 성과 탭은 `data/processed/model_performance_summary.csv`를 기반으로 모델별 거래 수, 승률, 평균 수익률, Profit Factor, Expectancy, MDD, R-multiple, Sharpe ratio, Sortino ratio, pass/fail 상태를 표시합니다. Profit Factor가 1보다 크면 총이익이 총손실보다 크다는 뜻이고, Expectancy가 양수이면 거래당 기대값이 양수라는 뜻입니다. 샘플 데이터 기반 결과는 실제 수익성을 보장하지 않습니다.
+
+포지션 관리 탭은 `data/processed/position_recommendations.csv`를 기반으로 평균단가, 현재가, 수량, 미실현 수익률, 추가 진입 상태, 추천 추가 비중, 추가 후 리스크, 차단 사유를 표시합니다. 손실 구간에서의 무계획적인 추가 매수는 금지하며, 수익 구간에서의 제한적 비중 조절 가능성만 참고 정보로 제공합니다.
+
+리스크 경고 탭은 `scored_candidates.csv`, `all_screened_stocks.csv`, `harness_report.csv`를 함께 참고해 리스크 경고 종목과 하네스 warning/fail 항목을 분리해 표시합니다.
+
+검증 하네스 결과 탭은 `data/processed/validation/harness_report.csv`와 `data/processed/validation/harness_summary.json`을 읽어 검증 현황과 warning/fail 항목을 확인할 수 있게 합니다. 검증 하네스는 시스템 오류와 데이터 이상을 줄이기 위한 안정성 검증 도구이며, 투자 성과를 보장하지 않습니다.
+
+PDF 리포트 구성:
+
+- 표지
+- 오늘의 핵심 요약
+- 전체 universe 분석 요약
+- 단기매매 후보 TOP 10
+- 전략 모델 성과 요약
+- 진입·손절·익절 추천 요약
+- 추가 진입 및 비중 조절 추천
+- 리스크 경고 종목
+- 검증 하네스 결과
+- 투자 유의사항
+
+다운로드 가능한 결과 파일:
+
+- `data/reports/daily_market_report.pdf`
+- `data/processed/scored_candidates.csv`
+- `data/processed/all_screened_stocks.csv`
+- `data/processed/position_recommendations.csv`
+- `data/processed/model_performance_summary.csv`
+- `data/processed/validation/harness_report.csv`
+- `data/processed/validation/harness_summary.json`
+
+샘플 데이터 기반 결과의 한계:
+
+- 샘플 데이터는 구조 검증과 포트폴리오 데모를 위한 데이터입니다.
+- 실제 체결, 슬리피지, 호가 공백, 거래정지, 뉴스 급변, 데이터 지연을 반영하지 못합니다.
+- 모델 성과와 하네스 결과는 시스템 분석 품질을 점검하기 위한 참고 자료이며 실제 수익성을 보장하지 않습니다.
+
+투자 유의사항:
+
+본 시스템은 투자 권유 또는 수익 보장 도구가 아닙니다. 모든 투자 판단과 책임은 사용자 본인에게 있으며, 본 시스템은 데이터 기반 참고 정보를 제공하는 의사결정 보조 도구입니다. 실제 매수·매도 주문은 사용자가 직접 판단해야 하며, 자동매매 기능은 포함되어 있지 않습니다.
+
+## 14-2. 유튜브 소스 및 연구 메모 관리
+
+3차-5 단계에서는 유튜브, 강의, 블로그, 논문, 책 등에서 학습한 투자 이론, 수학적 모델, 전략 아이디어, 프롬프트 아이디어를 체계적으로 정리하는 연구 메모 구조를 추가했습니다. 이 기능은 투자 추천 기능이 아니며, 외부 학습 자료에서 얻은 아이디어를 검증 가능한 형태로 정리하기 위한 보조 도구입니다.
+
+연구 메모 파일:
+
+- `data/research/youtube_notes_template.csv`: 사용자가 직접 작성한 요약, 일부 메모, 수학적 모델 아이디어, 전략 규칙 후보, 프롬프트 후보, 리스크 메모를 저장합니다.
+- `data/research/prompt_library.md`: 전략 아이디어 분석, 수학적 모델 정리, 백테스트 설계, 리스크 관리, 하네스 검증, 과최적화 방지, PDF 리포트, 대시보드 개선에 사용할 한국어 프롬프트 예시를 모아둡니다.
+- `docs/research/youtube_sources_guide_ko.md`: 유튜브 링크와 사용자 작성 요약을 안전하게 활용하는 방법, 금지 사항, 상태값 의미, 검증 절차를 설명합니다.
+
+대시보드 연구 메모 탭:
+
+- 등록된 연구 메모 수
+- 구현 대기 아이디어 수
+- 백테스트 필요 아이디어 수
+- 하네스 검증 필요 아이디어 수
+- 검증 완료 아이디어 수
+- source_type, topic, implementation_status, validation_status, related_model 필터
+- 연구 메모 테이블
+- 프롬프트 후보 목록
+- 수학적 모델 아이디어 목록
+
+하네스 검증 항목:
+
+- `data/research/youtube_notes_template.csv` 존재 여부
+- `data/research/prompt_library.md` 존재 여부
+- `docs/research/youtube_sources_guide_ko.md` 존재 여부
+- 연구 메모 CSV 필수 컬럼 존재 여부
+- `implementation_status` 허용값 검사
+- `validation_status` 허용값 검사
+- 유튜브 URL 공백은 fail이 아니라 warning 이하로 처리
+- 빈 연구 메모 파일은 fail이 아니라 정보성 pass로 처리
+
+저작권 및 투자 유의사항:
+
+- 유튜브 영상을 다운로드하지 않습니다.
+- 유튜브 전체 자막을 무단 저장하거나 대량 수집하지 않습니다.
+- 저작권 있는 내용을 장문으로 복사하지 않습니다.
+- 사용자가 직접 정리한 요약, 일부 메모, 링크, 수학적 모델 아이디어, 프롬프트 아이디어만 관리합니다.
+- 검증 없는 전략을 바로 매매에 적용하지 않습니다.
+
+연구 아이디어가 실제 추천 로직에 반영되는 절차:
+
+1. 유튜브/강의/논문/책에서 아이디어 학습
+2. 연구 메모에 사용자 작성 요약 입력
+3. 수학적 모델 또는 규칙 후보로 정리
+4. 백테스트 설계
+5. validation harness로 기본 오류 검증
+6. 충분한 성과와 안정성이 확인된 경우에만 추천 로직 반영 검토
+
+연구 메모의 내용은 투자 권유나 수익 보장을 의미하지 않습니다. 백테스트와 검증 하네스를 거치기 전에는 실제 매매 판단에 사용하지 않습니다.
 
 ## 15. 자동매매 제외 이유
 

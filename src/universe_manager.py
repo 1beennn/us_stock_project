@@ -69,6 +69,8 @@ def build_universe_screen(
         rvol = row.get("relative_volume", calculate_rvol(volume, average_volume))
         passed_filter, exclude_reason = _screening_result(row, dollar_volume, rvol, spread_pct)
         recommendation = recommendation_map.get(symbol, {})
+        risk_warning = recommendation.get("risk_warning") or _risk_warning_for_exclusion(exclude_reason)
+        entry_status = recommendation.get("entry_status") or ("entry_possible" if passed_filter else "avoid")
 
         rows.append(
             {
@@ -83,8 +85,8 @@ def build_universe_screen(
                 "exclude_reason": exclude_reason,
                 "score": _round_float(recommendation.get("score", 0)),
                 "grade": recommendation.get("grade", "D"),
-                "risk_warning": recommendation.get("risk_warning", "none"),
-                "entry_status": recommendation.get("entry_status", "not_candidate"),
+                "risk_warning": risk_warning if risk_warning else "none",
+                "entry_status": entry_status,
             }
         )
 
@@ -121,6 +123,17 @@ def _recommendation_map(recommendations: pd.DataFrame | None) -> dict[str, dict[
         symbol = str(row.get("symbol", ""))
         result[symbol] = row.to_dict()
     return result
+
+
+def _risk_warning_for_exclusion(exclude_reason: str) -> str:
+    """Map screening exclusion reasons that are direct risk controls to warnings."""
+    reasons = {reason.strip() for reason in str(exclude_reason or "").split(";") if reason.strip()}
+    warnings = []
+    if "price_below_5" in reasons:
+        warnings.append("price below $5")
+    if "spread_above_0_5pct" in reasons:
+        warnings.append("bid-ask spread above 0.5%")
+    return "; ".join(warnings) if warnings else "none"
 
 
 def _round_float(value: object) -> float:
